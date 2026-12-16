@@ -91,12 +91,22 @@ def recommend(r: Req):
     elif r.mode == "description":
         if not r.text.strip():
             raise HTTPException(400, "Saisissez une description")
-        try:
-            vec, eng = rec.embed_query(r.text)
-        except http.RequestException:
-            raise HTTPException(503, "Ollama n'est pas lancé. Démarrez-le puis réessayez.")
-        out["interpreted"] = eng
-        recos = rec.rank(vec, df, emb, r.n, mask=mask)
+        ti = rec.title_in_query(r.text, df)
+        if ti is not None:              # un film du catalogue est cité : on part de lui
+            out["matched"] = f"{df.title[ti]} ({int(df.annee[ti])})"
+            recos = rec.recommend_from_movie(ti, df, emb, r.n, mask)
+        else:
+            try:
+                vec, eng = rec.embed_query(r.text)
+            except http.RequestException:
+                raise HTTPException(503, "Ollama n'est pas lancé. Démarrez-le puis réessayez.")
+            out["interpreted"] = eng
+            ref = rec.reference_candidate(r.text)
+            if ref:                     # « comme X » mais X n'est pas dans le catalogue
+                out["unknown"] = ref
+            recos = rec.rank(vec, df, emb, r.n, mask=mask)
+        if len(recos):
+            out["low"] = float(recos["similarite"].iloc[0]) < 0.5
     else:
         tv = embed(r.text) if r.text.strip() else None
         p = rec.build_profile(emb, r.liked, r.disliked, tv, r.alpha, r.beta)

@@ -111,20 +111,22 @@ def explain_match(query: str, title: str, genres: str, synopsis: str, model: str
     )
     r.raise_for_status()
     return r.json()["response"].strip()
- 
- 
+
+
 # ---------- Requêtes en français : traduction + enrichissement (LLM local) ----------
 from functools import lru_cache
- 
- 
+
+
 @lru_cache(maxsize=256)
 def to_english_query(text: str, model: str = LLM) -> str:
     """all-minilm comprend surtout l'anglais et les synopsis sont en anglais :
     on réécrit la demande en courte description anglaise, avec des mots-clés voisins."""
     prompt = (
-        "Rewrite this movie search request as a short English description of the film "
-        "(max 30 words), written like a synopsis. Add closely related keywords "
-        "(example: magic -> wizards, witches, spells, magical powers). "
+        "You help search a movie catalogue whose synopses are in English. "
+        "Rewrite the request as a short English description (max 35 words) of the kind of film wanted: "
+        "genres, themes, plot elements, tone. If the request refers to a specific film, give its English "
+        "title if you know it and describe its genre and plot; if you do not know that film, do not invent "
+        "plot details. Add closely related keywords (example: magic -> wizards, witches, spells). "
         "Output only the English text, nothing else.\n\nRequest: " + text
     )
     try:
@@ -135,10 +137,41 @@ def to_english_query(text: str, model: str = LLM) -> str:
         return out or text
     except Exception:
         return text          # repli : on utilise la requête telle quelle
- 
- 
+
+
 def embed_query(text: str):
     """Retourne (vecteur, texte réellement embeddé)."""
     english = to_english_query(text.strip())
     return embed_one(english), english
- 
+
+
+
+# ---------- Reconnaissance d'un titre dans la requête ----------
+import re
+import unicodedata
+
+
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", str(s).lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+def title_in_query(text: str, df):
+    """Index du film dont le titre apparaît dans la requête (le plus long), sinon None."""
+    q = f" {_norm(text)} "
+    best, best_len = None, 0
+    for i, t in enumerate(df["title"]):
+        n = _norm(t)
+        if len(n) >= 5 and f" {n} " in q and len(n) > best_len:
+            best, best_len = i, len(n)
+    return best
+
+
+def reference_candidate(text: str):
+    """Titre cité après « comme », « like »… (sert à signaler un film absent du catalogue)."""
+    m = re.search(r"(?:\bcomme\b|\blike\b|similaires?\s+[àa]|ressemblant\s+[àa]|dans le style de|\bgenre\b)\s+(.+)", text, re.I)
+    if not m:
+        return None
+    cand = re.split(r"\s+(?:mais|avec|qui|et|but|with)\s+", m.group(1))[0].strip(" .!?\"'«»")
+    return cand if 0 < len(cand.split()) <= 6 else None

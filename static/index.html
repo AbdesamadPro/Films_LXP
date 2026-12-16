@@ -70,6 +70,11 @@ svg{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-r
 .li.pick{animation:pick 1.4s ease}@keyframes pick{30%{background:var(--acbg)}}
 .adv{margin:.8rem 0;font-size:.88rem;color:var(--mute)}.adv summary{cursor:pointer}.adv label{margin-top:.6rem}
 .toast{position:fixed;left:50%;bottom:1.6rem;transform:translate(-50%,16px);background:var(--ink);color:#fff;padding:.7rem 1.2rem;border-radius:99px;font-size:.86rem;opacity:0;pointer-events:none;transition:all .5s var(--e);max-width:90vw}.toast.on{opacity:1;transform:translate(-50%,0)}
+.load{display:flex;gap:.7rem;align-items:center;color:var(--mute);font-size:.9rem;margin:1.4rem 0 1rem}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--ac);border-radius:50%;animation:rot .8s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}
+.sk{height:118px;border-radius:14px;background:linear-gradient(90deg,#EBEFF3 25%,#F4F6F8 50%,#EBEFF3 75%);background-size:200% 100%;animation:sh 1.5s linear infinite;margin-bottom:.8rem}@keyframes sh{to{background-position:-200% 0}}
+.note{margin-bottom:1rem;font-size:.88rem;color:var(--mute);border-left:2px solid var(--line);padding-left:.9rem}.note p+p{margin-top:.3rem}
+.btn:disabled{opacity:.6;cursor:default}
 @media(max-width:720px){.card{grid-template-columns:1fr}.score{flex-direction:row;align-items:baseline;gap:.6rem}.bar{display:none}.grid2{grid-template-columns:1fr}nav{gap:1rem}.panel{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -126,16 +131,25 @@ function show(res,title,q,box=$('#out')){box.replaceChildren();
  if(!res||!res.length)return box.append(h('p',{class:'hint'},'Aucun film ne correspond. Élargissez les filtres ou changez la demande.'));
  if(title)box.append(h('div',{class:'sec-h'},h('h2',{},title)));res.forEach((r,i)=>box.append(card(r,q,i)))}
 const hint=t=>h('p',{class:'hint'},t);
-async function run(){const my=++tok,out=$('#out'),ref=$('#ref');
+const loader=m=>[h('div',{class:'load'},h('span',{class:'spin'}),m),...[0,1,2].map(()=>h('div',{class:'sk'}))];
+const notes=d=>{const n=[];if(d.matched)n.push('Film reconnu dans le catalogue : '+d.matched+'. Les résultats partent de ce film.');
+ if(d.unknown)n.push('« '+d.unknown+' » n’est pas dans le catalogue (800 films populaires sortis jusqu’en 2016). La recherche s’appuie sur une description générée.');
+ if(d.interpreted&&!d.matched)n.push('Requête comprise : '+d.interpreted);
+ if(d.low)n.push('Correspondances faibles : aucun film du catalogue n’est vraiment proche de cette demande.');return n};
+async function run(){const my=++tok,out=$('#out'),ref=$('#ref'),g=$('#go');
+ const busy=(cur.t==='film'&&cur.idx!=null)||(cur.t==='desc'&&cur.text)||S.liked.length;
+ if(busy){out.replaceChildren(...loader(cur.t==='desc'?'Analyse de votre demande, puis comparaison avec les films…':'Recherche des films les plus proches…'));if(cur.t==='desc'){g.disabled=true;g.textContent='Recherche'}}
  try{let d,t,q;
   if(cur.t==='film'&&cur.idx!=null){const m=await api('/api/movie/'+cur.idx);if(my!==tok)return;
    ref.replaceChildren(h('div',{class:'ref'},h('b',{},m.title+' ('+m.annee+')'),h('div',{class:'meta'},h('span',{},m.genres),h('span',{},'Note '+m.note)),h('p',{class:'syn open'},m.synopsis)));
    d=await api('/api/recommend',body({mode:'film',idx:cur.idx}));t='Les films les plus proches';q='Un film similaire à '+m.title+' : '+m.synopsis}
   else{ref.replaceChildren();
-   if(cur.t==='desc'&&cur.text){d=await api('/api/recommend',body({mode:'description',text:cur.text}));t='Films qui correspondent à votre envie';q=cur.text}
-   else if(S.liked.length){d=await api('/api/recommend',pbody());t="Pour vous, d'après vos goûts";q=tq()}
+   if(cur.t==='desc'&&cur.text){d=await api('/api/recommend',body({mode:'description',text:cur.text}));t=d.matched?'Films proches de '+d.matched:'Films qui correspondent à votre envie';q=d.matched?'Un film similaire à '+d.matched:cur.text}
+   else if(S.liked.length){d=await api('/api/recommend',pbody());t='Pour vous, d’après vos goûts';q=tq()}
    else return out.replaceChildren(hint('Choisissez un film ou décrivez une envie. Vos réactions construiront votre profil.'))}
-  if(my===tok){show(d.results,t,q);if(d.interpreted)out.prepend(h('p',{class:'mute',style:'margin-bottom:.8rem'},'Requête comprise : '+d.interpreted))}}catch(e){out.replaceChildren(h('p',{class:'err'},e.message))}}
+  if(my===tok){show(d.results,t,q);const n=notes(d);if(n.length)out.prepend(h('div',{class:'note'},n.map(x=>h('p',{},x))))}
+ }catch(e){if(my===tok)out.replaceChildren(h('p',{class:'err'},e.message))}
+ finally{g.disabled=false;g.textContent='Rechercher'}}
 const place=(box,sel,i)=>{const b=box.querySelector(sel);if(b){i.style.left=b.offsetLeft+'px';i.style.width=b.offsetWidth+'px'}};
 function go(v){document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!==v);document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));place($('#nav'),'.on',$('#ul'));if(v==='profile')profile();scrollTo(0,0)}
 $('#nav').onclick=e=>e.target.closest('button')&&go(e.target.closest('button').dataset.v);
@@ -180,9 +194,9 @@ async function profile(){const R=$('#profile'),L=S.liked.filter(i=>S.mv[i]).map(
   h('button',{class:'link',style:'margin-top:2.5rem',onclick:()=>{S={liked:[],disliked:[],watch:[],mv:{},text:'',a:.5,b:.5};save();badge();profile()}},'Réinitialiser mon profil'));
  rows();
  async function refresh(){if(!S.liked.length&&!S.text){box.replaceChildren(hint('Aimez des films ou ajoutez une consigne pour recevoir des suggestions.'));return drawMap(map,null,[])}
-  try{const d=await api('/api/recommend',pbody());show(d.results,null,tq(),box);drawMap(map,d.profile_xy,d.results)}catch(e){box.replaceChildren(h('p',{class:'err'},e.message))}}
+  box.replaceChildren(...loader('Calcul de vos suggestions…'));try{const d=await api('/api/recommend',pbody());show(d.results,null,tq(),box);drawMap(map,d.profile_xy,d.results)}catch(e){box.replaceChildren(h('p',{class:'err'},e.message))}}
  refresh()}
-$('#cmp').onclick=async()=>{const t=$('#lt').value.trim(),o=$('#cout');if(!t)return;
+$('#cmp').onclick=async()=>{const t=$('#lt').value.trim(),o=$('#cout');if(!t)return;o.replaceChildren(h('div',{class:'load',style:'grid-column:1/-1'},h('span',{class:'spin'}),'Comparaison des deux méthodes…'));
  try{const d=await api('/api/compare',body({text:t,mode:'description'})),A=new Set(d.tfidf.map(r=>r.idx)),B=new Set(d.embeddings.map(r=>r.idx));
   const col=(n,arr,ot)=>h('div',{},h('h2',{style:'margin-bottom:.6rem'},n),arr.map(r=>h('div',{class:'li'},h('span',{},r.title+' ('+r.annee+')',ot.has(r.idx)?'':h('span',{class:'mute'},'  uniquement ici')),h('span',{class:'mute'},Math.round(r.similarite*100)+'%'))));
   o.replaceChildren(col('Mots-clés (TF-IDF)',d.tfidf,B),col('Embeddings',d.embeddings,A))}catch(e){o.replaceChildren(h('p',{class:'err'},e.message))}};
@@ -192,4 +206,3 @@ $('#cmp').onclick=async()=>{const t=$('#lt').value.trim(),o=$('#cout');if(!t)ret
  place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'));run()})();
 addEventListener('resize',()=>{place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'))});
 </script></body></html>
- 
