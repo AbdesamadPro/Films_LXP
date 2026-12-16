@@ -39,7 +39,9 @@ def build_mask(df, genres=None, year_range=None, min_rating=None) -> np.ndarray:
  
  
 # ---------- Cœur : classement par similarité cosinus ----------
-def rank(query_vec, df, emb, n=5, exclude=(), mask=None) -> pd.DataFrame:
+def rank(query_vec, df, emb, n=5, exclude=(), mask=None, diverse=False) -> pd.DataFrame:
+    if diverse:
+        return rank_diverse(query_vec, df, emb, n, exclude, mask)
     sims = cosine_similarity(query_vec.reshape(1, -1), emb)[0]
     sims = sims.copy()
     if mask is not None:
@@ -53,8 +55,8 @@ def rank(query_vec, df, emb, n=5, exclude=(), mask=None) -> pd.DataFrame:
     return out
  
  
-def recommend_from_movie(idx, df, emb, n=5, mask=None):
-    return rank(emb[idx], df, emb, n, exclude=[idx], mask=mask)
+def recommend_from_movie(idx, df, emb, n=5, mask=None, diverse=False):
+    return rank(emb[idx], df, emb, n, exclude=[idx], mask=mask, diverse=diverse)
  
  
 def search_by_description(text, df, emb, n=5, mask=None):
@@ -175,3 +177,29 @@ def reference_candidate(text: str):
         return None
     cand = re.split(r"\s+(?:mais|avec|qui|et|but|with)\s+", m.group(1))[0].strip(" .!?\"'«»")
     return cand if 0 < len(cand.split()) <= 6 else None
+
+
+
+# ---------- Résultats variés : MMR (Maximal Marginal Relevance) ----------
+def rank_diverse(query_vec, df, emb, n=5, exclude=(), mask=None, lam=0.8, pool=40):
+    """Choisit les films un par un : proches de la requête (lam) mais pas redondants
+    avec ceux déjà choisis (1 - lam). Évite 5 suites ou variantes du même film."""
+    sims = cosine_similarity(query_vec.reshape(1, -1), emb)[0].copy()
+    if mask is not None:
+        sims[~mask] = -np.inf
+    sims[list(exclude)] = -np.inf
+    cand = [int(i) for i in np.argsort(-sims)[:pool] if np.isfinite(sims[i])]
+    chosen = []
+    while cand and len(chosen) < n:
+        if not chosen:
+            best = cand[0]
+        else:
+            sel = emb[chosen]
+            best = max(cand, key=lambda i: lam * sims[i]
+                       - (1 - lam) * cosine_similarity(emb[i].reshape(1, -1), sel).max())
+        chosen.append(best)
+        cand.remove(best)
+    out = df.iloc[chosen].copy()
+    out["idx"] = chosen
+    out["similarite"] = sims[chosen]
+    return out

@@ -75,19 +75,56 @@ svg{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-r
 .sk{height:118px;border-radius:14px;background:linear-gradient(90deg,#EBEFF3 25%,#F4F6F8 50%,#EBEFF3 75%);background-size:200% 100%;animation:sh 1.5s linear infinite;margin-bottom:.8rem}@keyframes sh{to{background-position:-200% 0}}
 .note{margin-bottom:1rem;font-size:.88rem;color:var(--mute);border-left:2px solid var(--line);padding-left:.9rem}.note p+p{margin-top:.3rem}
 .btn:disabled{opacity:.6;cursor:default}
+.top .brand{background:none;border:0;padding:0;color:var(--ink)}
+.lead{margin:.9rem 0 0;max-width:58ch;font-size:1.05rem}.hh{margin:3.4rem 0 1.2rem;font-size:1.25rem}
+.hq{display:flex;gap:.8rem;max-width:640px;margin:2rem 0 1rem}.hq input{flex:1}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:1.6rem;list-style:none;padding:0}
+.flow li{position:relative;border-top:2px solid var(--line);padding-top:1rem;display:flex;flex-direction:column;gap:.3rem;font-size:.9rem}
+.flow li::before{content:"";position:absolute;top:-2px;left:0;width:100%;height:2px;background:var(--ac);transform-origin:left;transform:scaleX(0);animation:draw .9s var(--e) forwards;animation-delay:calc(var(--i)*.4s + .3s)}
+@keyframes draw{to{transform:scaleX(1)}}
+.flow small{color:var(--ac);font-weight:600}.flow b{font-size:1rem;font-weight:600}.flow span{color:var(--mute)}
+.rows>div{display:grid;grid-template-columns:190px 1fr auto;gap:1.5rem;align-items:baseline;padding:1rem 0;border-top:1px solid var(--line)}
+.rows>div:last-child{border-bottom:1px solid var(--line)}.rows span{color:#445063}
+input[type=checkbox]{width:auto;padding:0;margin-right:.5rem;accent-color:var(--ac)}.tg{display:flex;align-items:center;cursor:pointer}
+.common{font-size:.84rem;color:var(--ac);margin-top:.5rem}
+.evr{display:grid;grid-template-columns:160px 1fr 48px;gap:1rem;align-items:center;padding:.5rem 0;font-size:.92rem}.evr b{text-align:right;font-weight:600}
+@media(max-width:720px){.flow{grid-template-columns:1fr 1fr}.rows>div{grid-template-columns:1fr;gap:.3rem}.hq{flex-direction:column}.evr{grid-template-columns:110px 1fr 44px}}
 @media(max-width:720px){.card{grid-template-columns:1fr}.score{flex-direction:row;align-items:baseline;gap:.6rem}.bar{display:none}.grid2{grid-template-columns:1fr}nav{gap:1rem}.panel{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<header class="wrap top"><span class="brand">Ce soir, quel film ?</span>
-<nav id="nav"><button data-v="discover" class="on">Découvrir</button><button data-v="profile">Mon profil<i id="badge"></i></button><button data-v="lab">Sous le capot</button><span id="ul"></span></nav></header>
+<header class="wrap top"><button class="brand" data-go="home">Ce soir, quel film ?</button>
+<nav id="nav"><button data-v="home" class="on">Accueil</button><button data-v="discover">Découvrir</button><button data-v="profile">Mon profil<i id="badge"></i></button><button data-v="lab">Sous le capot</button><span id="ul"></span></nav></header>
 <main class="wrap">
-<section id="discover" class="view">
+<section id="home" class="view">
+<h1>Le film de votre soirée, choisi par le sens de l’histoire</h1>
+<p class="mute lead">Ce soir, quel film ? compare le sens des synopsis, pas leurs mots-clés. Dites ce que vous cherchez ou ce que vous aimez : l’application apprend de vos réactions.</p>
+<div class="hq"><input id="hq" placeholder="Décrivez le film que vous voulez voir"><button class="btn" id="hgo">Rechercher</button></div>
+<button class="link" data-go="discover">Ou partir d’un film que vous aimez</button>
+<p class="mute" id="hinfo" style="margin-top:1.4rem;font-size:.88rem"></p>
+<h2 class="hh">Comment ça marche</h2>
+<ol class="flow">
+<li style="--i:0"><small>Étape 1</small><b>Chaque synopsis devient un vecteur</b><span>Un modèle d’embeddings traduit le sens du texte en nombres, ce qui permet de rapprocher des histoires qui n’utilisent pas les mêmes mots.</span></li>
+<li style="--i:1"><small>Étape 2</small><b>Les vecteurs sont conservés</b><span>Ils sont calculés une seule fois et sauvegardés en local : chaque recherche est ensuite instantanée.</span></li>
+<li style="--i:2"><small>Étape 3</small><b>La similarité cosinus classe</b><span>Votre film ou votre description est comparé à tout le catalogue, du plus proche au plus éloigné.</span></li>
+<li style="--i:3"><small>Étape 4</small><b>Votre profil s’affine</b><span>Chaque « J’aime » ou « Pas pour moi » déplace votre profil de goût, et les suggestions suivent.</span></li>
+</ol>
+<h2 class="hh">Ce que vous pouvez faire</h2>
+<div class="rows">
+<div><b>Partir d’un film</b><span>Les films dont l’histoire est la plus proche, avec leurs points communs. L’option « Varier les résultats » évite les suites et variantes d’un même film.</span><button class="link" data-go="discover">Ouvrir</button></div>
+<div><b>Décrire une envie</b><span>Écrivez librement, même en français : la demande est comprise, puis comparée au sens des synopsis.</span><button class="link" data-go="discover">Ouvrir</button></div>
+<div><b>Construire son profil</b><span>Aimez ou écartez des films : votre profil, la carte des goûts et la liste à voir se mettent à jour.</span><button class="link" data-go="profile">Ouvrir</button></div>
+<div><b>Vérifier les résultats</b><span>Comparez embeddings et mots-clés, et consultez une mesure de qualité sur tout le catalogue.</span><button class="link" data-go="lab">Ouvrir</button></div>
+</div>
+<h2 class="hh">Bon à savoir</h2>
+<p class="mute" style="max-width:64ch">Le catalogue réunit 800 films populaires sortis jusqu’en 2016 : un film plus récent ne peut pas être trouvé. Les scores sont des similarités entre textes, pas des probabilités de vous plaire. Tout fonctionne en local, sans service payant.</p>
+</section>
+<section id="discover" class="view" hidden>
 <h1>Trouvez le film de votre soirée</h1>
 <p class="mute" style="margin-top:.8rem;max-width:56ch">Partez d'un film que vous aimez ou décrivez une envie. Chaque réaction affine votre profil et améliore les suggestions.</p>
 <div class="seg" id="seg"><i></i><button data-m="film" class="on">Un film que j'aime</button><button data-m="desc">Une envie</button></div>
 <div id="p-film" class="panel"><div class="sbox"><input id="q" placeholder="Tapez un titre" autocomplete="off"><div id="ac" class="ac" hidden></div></div><button class="ghost" id="rnd">Surprenez-moi</button></div>
 <div id="p-desc" class="panel" hidden><textarea id="d" rows="3" placeholder="Un film de science-fiction sur l'exploration spatiale, la survie et les découvertes scientifiques"></textarea><div class="row"><button class="btn" id="go">Rechercher</button><span class="chips" id="ex"></span></div></div>
-<div class="opts"><div class="step">Nombre de résultats <button id="m" aria-label="Moins">−</button><b id="n">5</b><button id="p" aria-label="Plus">+</button></div><button class="link" id="ft">Filtres</button></div>
+<div class="opts"><div class="step">Nombre de résultats <button id="m" aria-label="Moins">−</button><b id="n">5</b><button id="p" aria-label="Plus">+</button></div><label class="tg"><input type="checkbox" id="dv">Varier les résultats</label><button class="link" id="ft">Filtres</button></div>
 <div id="filters" class="filters" hidden><div id="gch" class="chips"></div><label>Années <input type="number" id="y1"> à <input type="number" id="y2"></label><label>Note minimale <input type="range" id="rt" min="0" max="9" step=".5" value="0"><b id="rv">0</b></label></div>
 <div id="ref"></div><div id="out"></div>
 </section>
@@ -98,6 +135,7 @@ svg{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-r
 <p style="max-width:60ch;margin-bottom:1rem">Les mots-clés comptent les mots en commun, les embeddings comparent le sens. Décrivez une envie avec d'autres mots que ceux des synopsis et comparez.</p>
 <textarea id="lt" rows="2" placeholder="Des gens coincés loin de chez eux qui doivent s'entraider pour rentrer"></textarea>
 <div class="row" style="margin-top:.8rem"><button class="btn" id="cmp">Comparer</button></div><div id="cout" class="grid2" style="margin-top:1.5rem"></div>
+<div id="ev" style="margin-top:3rem"></div>
 </section></main>
 <div class="toast" id="toast"></div>
 <script>
@@ -107,17 +145,17 @@ const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-
 let S={liked:[],disliked:[],watch:[],mv:{},text:'',a:.5,b:.5};
 try{S={...S,...JSON.parse(localStorage.getItem('ccqf')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('ccqf',JSON.stringify(S))}catch{}};
-let META,F={n:5,genres:[],y1:0,y2:9999,rt:0},cur={t:'film'},tok=0,MAP,tt;
+let META,F={n:5,genres:[],y1:0,y2:9999,rt:0,diverse:false},cur={t:'film'},tok=0,MAP,tt;
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2800)};
 const badge=()=>$('#badge').textContent=S.liked.length||'';
-const body=o=>({n:F.n,genres:F.genres,year_min:F.y1,year_max:F.y2,min_rating:F.rt,...o});
+const body=o=>({n:F.n,genres:F.genres,year_min:F.y1,year_max:F.y2,min_rating:F.rt,diverse:F.diverse,...o});
 const pbody=()=>body({mode:'profile',liked:S.liked,disliked:S.disliked,text:S.text,alpha:S.a,beta:S.b});
 const tq=()=>"Un film pour quelqu'un qui aime "+S.liked.slice(0,4).map(i=>S.mv[i]?.title).filter(Boolean).join(', ')+(S.text?' et qui veut : '+S.text:'');
 const has=(k,i)=>S[{like:'liked',dislike:'disliked',watch:'watch'}[k]].includes(i);
 function vote(r,k){const L={like:'liked',dislike:'disliked',watch:'watch'}[k],on=S[L].includes(r.idx);
  S.mv[r.idx]={idx:r.idx,title:r.title,annee:r.annee,genres:r.genres,note:r.note};S[L]=S[L].filter(x=>x!==r.idx);
  if(!on){S[L].push(r.idx);if(k==='like')S.disliked=S.disliked.filter(x=>x!==r.idx);if(k==='dislike')S.liked=S.liked.filter(x=>x!==r.idx)}
- save();badge();if(!on)toast({like:'Ajouté à vos goûts. Vos suggestions sont mises à jour.',dislike:'Noté. Ce type de film sera moins proposé.',watch:'Ajouté à votre liste à voir.'}[k])}
+ save();badge();if(!on)toast({like:'Ajouté à vos goûts. Vos suggestions sont mises à jour.',dislike:'Noté. Ce type de film sera moins proposé.',watch:'Ajouté à votre liste à voir !'}[k])}
 function card(r,q,i){const sim=Math.max(0,r.similarite),acts=h('div',{class:'acts'}),why=h('div');
  const paint=()=>acts.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',has(b.dataset.k,r.idx)));
  const mk=(k,t)=>h('button',{class:'act','data-k':k,onclick:()=>{vote(r,k);paint()}},t);
@@ -125,7 +163,7 @@ function card(r,q,i){const sim=Math.max(0,r.similarite),acts=h('div',{class:'act
  acts.append(mk('like',"J'aime"),mk('dislike','Pas pour moi'),mk('watch','À voir'),ex);paint();
  return h('article',{class:'card',style:`animation-delay:${i*50}ms`},
   h('div',{},h('h3',{},r.title),h('div',{class:'meta'},h('span',{},r.genres),h('span',{},r.annee),h('span',{},'Note '+r.note)),
-   h('p',{class:'syn',title:'Cliquer pour tout lire',onclick:e=>e.target.classList.toggle('open')},r.synopsis),acts,why),
+   h('p',{class:'syn',title:'Cliquer pour tout lire',onclick:e=>e.target.classList.toggle('open')},r.synopsis),r.shared?.length?h('p',{class:'common'},'Points communs : '+r.shared.join(', ')):null,acts,why),
   h('div',{class:'score'},h('b',{},Math.round(sim*100)+'%'),h('span',{},'similarité'),h('div',{class:'bar'},h('i',{style:'--w:'+sim*100+'%'}))))}
 function show(res,title,q,box=$('#out')){box.replaceChildren();
  if(!res||!res.length)return box.append(h('p',{class:'hint'},'Aucun film ne correspond. Élargissez les filtres ou changez la demande.'));
@@ -138,7 +176,7 @@ const notes=d=>{const n=[];if(d.matched)n.push('Film reconnu dans le catalogue :
  if(d.low)n.push('Correspondances faibles : aucun film du catalogue n’est vraiment proche de cette demande.');return n};
 async function run(){const my=++tok,out=$('#out'),ref=$('#ref'),g=$('#go');
  const busy=(cur.t==='film'&&cur.idx!=null)||(cur.t==='desc'&&cur.text)||S.liked.length;
- if(busy){out.replaceChildren(...loader(cur.t==='desc'?'Analyse de votre demande, puis comparaison avec les films…':'Recherche des films les plus proches…'));if(cur.t==='desc'){g.disabled=true;g.textContent='Recherche'}}
+ if(busy){out.replaceChildren(...loader(cur.t==='desc'?'Analyse de votre demande, puis comparaison avec les films…':'Recherche des films les plus proches…'));if(cur.t==='desc'){g.disabled=true;g.textContent='Recherche…'}}
  try{let d,t,q;
   if(cur.t==='film'&&cur.idx!=null){const m=await api('/api/movie/'+cur.idx);if(my!==tok)return;
    ref.replaceChildren(h('div',{class:'ref'},h('b',{},m.title+' ('+m.annee+')'),h('div',{class:'meta'},h('span',{},m.genres),h('span',{},'Note '+m.note)),h('p',{class:'syn open'},m.synopsis)));
@@ -151,7 +189,7 @@ async function run(){const my=++tok,out=$('#out'),ref=$('#ref'),g=$('#go');
  }catch(e){if(my===tok)out.replaceChildren(h('p',{class:'err'},e.message))}
  finally{g.disabled=false;g.textContent='Rechercher'}}
 const place=(box,sel,i)=>{const b=box.querySelector(sel);if(b){i.style.left=b.offsetLeft+'px';i.style.width=b.offsetWidth+'px'}};
-function go(v){document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!==v);document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));place($('#nav'),'.on',$('#ul'));if(v==='profile')profile();scrollTo(0,0)}
+function go(v){document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!==v);document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'));if(v==='profile')profile();if(v==='lab')quality();scrollTo(0,0)}
 $('#nav').onclick=e=>e.target.closest('button')&&go(e.target.closest('button').dataset.v);
 $('#seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur={t:b.dataset.m};$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));place($('#seg'),'.on',$('#seg i'));
  $('#p-film').hidden=b.dataset.m!=='film';$('#p-desc').hidden=b.dataset.m!=='desc';run()};
@@ -197,12 +235,20 @@ async function profile(){const R=$('#profile'),L=S.liked.filter(i=>S.mv[i]).map(
   box.replaceChildren(...loader('Calcul de vos suggestions…'));try{const d=await api('/api/recommend',pbody());show(d.results,null,tq(),box);drawMap(map,d.profile_xy,d.results)}catch(e){box.replaceChildren(h('p',{class:'err'},e.message))}}
  refresh()}
 $('#cmp').onclick=async()=>{const t=$('#lt').value.trim(),o=$('#cout');if(!t)return;o.replaceChildren(h('div',{class:'load',style:'grid-column:1/-1'},h('span',{class:'spin'}),'Comparaison des deux méthodes…'));
- try{const d=await api('/api/compare',body({text:t,mode:'description'})),A=new Set(d.tfidf.map(r=>r.idx)),B=new Set(d.embeddings.map(r=>r.idx));
-  const col=(n,arr,ot)=>h('div',{},h('h2',{style:'margin-bottom:.6rem'},n),arr.map(r=>h('div',{class:'li'},h('span',{},r.title+' ('+r.annee+')',ot.has(r.idx)?'':h('span',{class:'mute'},'  uniquement ici')),h('span',{class:'mute'},Math.round(r.similarite*100)+'%'))));
-  o.replaceChildren(col('Mots-clés (TF-IDF)',d.tfidf,B),col('Embeddings',d.embeddings,A))}catch(e){o.replaceChildren(h('p',{class:'err'},e.message))}};
+ try{const d=await api('/api/compare',body({text:t,mode:'description'})),tf=d.tfidf.filter(r=>r.similarite>0),A=new Set(tf.map(r=>r.idx)),B=new Set(d.embeddings.map(r=>r.idx));
+  const col=(n,arr,ot,em)=>h('div',{},h('h2',{style:'margin-bottom:.6rem'},n),arr.length?arr.map(r=>h('div',{class:'li'},h('span',{},r.title+' ('+r.annee+')',ot.has(r.idx)?'':h('span',{class:'mute'},'  uniquement ici')),h('span',{class:'mute'},Math.round(r.similarite*100)+'%'))):h('p',{class:'mute'},em||''));
+  o.replaceChildren(col('Mots-clés (TF-IDF)',tf,B,'Aucun mot de votre demande n’apparaît dans les synopsis (rédigés en anglais) : la recherche par mots-clés ne trouve rien. C’est la limite que la recherche sémantique dépasse.'),col('Embeddings',d.embeddings,A))}catch(e){o.replaceChildren(h('p',{class:'err'},e.message))}};
 (async()=>{badge();try{META=await api('/api/meta');F.y1=META.year_min;F.y2=META.year_max;$('#y1').value=F.y1;$('#y2').value=F.y2;
- $('#info').textContent=`Modèle ${META.model}, ${META.count} films comparés par similarité cosinus.`;
+ $('#hinfo').textContent=`${META.count} films, modèle ${META.model}, similarité cosinus.`;$('#info').textContent=`Modèle ${META.model}, ${META.count} films comparés par similarité cosinus.`;
  META.genres.forEach(g=>$('#gch').append(h('button',{class:'chip',onclick:e=>{e.target.classList.toggle('on');F.genres=[...document.querySelectorAll('#gch .on')].map(x=>x.textContent);run()}},g)))}catch(e){$('#out').append(h('p',{class:'err'},e.message))}
  place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'));run()})();
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
+$('#dv').onchange=e=>{F.diverse=e.target.checked;run()};
+$('#hgo').onclick=()=>{const t=$('#hq').value.trim();go('discover');if(t){$('#seg [data-m=desc]').click();$('#d').value=t;ask(t)}};
+$('#hq').onkeydown=e=>{if(e.key==='Enter')$('#hgo').click()};
+let EV;async function quality(){const o=$('#ev');
+ if(!EV){o.replaceChildren(h('div',{class:'load'},h('span',{class:'spin'}),'Mesure en cours sur tout le catalogue…'));try{EV=await api('/api/eval')}catch(e){return o.replaceChildren(h('p',{class:'err'},e.message))}}
+ const mx=Math.max(EV.embeddings,EV.tfidf),row=(n,v)=>h('div',{class:'evr'},h('span',{},n),h('div',{class:'bar'},h('i',{style:'--w:'+v/mx*100+'%'})),h('b',{},Math.round(v*100)+'%'));
+ o.replaceChildren(h('h2',{style:'margin-bottom:.5rem'},'Mesure de qualité'),h('p',{class:'mute',style:'max-width:62ch;margin-bottom:1rem'},'Pour chaque film, part moyenne de genres en commun avec ses 5 recommandations (indice de Jaccard), calculée sur les '+EV.n+' films. Les genres faisant partie du texte comparé, cette mesure est indicative.'),row('Embeddings',EV.embeddings),row('Mots-clés (TF-IDF)',EV.tfidf),row('Au hasard',EV.hasard))}
 addEventListener('resize',()=>{place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'))});
 </script></body></html>

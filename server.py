@@ -1,5 +1,6 @@
 """API + site web.  Lancer :  python -m uvicorn server:app --port 8000
 Puis ouvrir http://localhost:8000"""
+import numpy as np
 import requests as http
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -7,19 +8,35 @@ from pydantic import BaseModel, Field
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
- 
+
 import recommender as rec
- 
+
 df, emb = rec.load_data()
 XY = PCA(n_components=2).fit(emb)
 COORDS = XY.transform(emb)
 TFIDF = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
 TF_MAT = TFIDF.fit_transform(df["title"] + " " + df["genres"] + " " + df["synopsis"])
 YMIN, YMAX = int(df.annee.min()), int(df.annee.max())
- 
+TERMS = np.array(TFIDF.get_feature_names_out())
+GENRE_WORDS = {w for g in df["genres"] for w in g.lower().replace(",", " ").split()}
+
+
+def shared_terms(a, b, k=3):
+    """Termes (TF-IDF) du synopsis présents dans les deux films, hors mots de genre et doublons."""
+    prod = TF_MAT[a].multiply(TF_MAT[b]).tocoo()
+    out = []
+    for j in np.argsort(-prod.data)[:30]:
+        t = str(TERMS[prod.col[j]])
+        if set(t.split()) <= GENRE_WORDS or any(t in o or o in t for o in out):
+            continue
+        out.append(t)
+        if len(out) == k:
+            break
+    return out
+
 app = FastAPI(title="Ce soir, quel film ?")
- 
- 
+
+
 class Req(BaseModel):
     mode: str = "film"
     idx: int | None = None
@@ -33,38 +50,41 @@ class Req(BaseModel):
     year_min: int | None = None
     year_max: int | None = None
     min_rating: float = 0
- 
- 
+    diverse: bool = False
+
+
 class Explain(BaseModel):
     query: str
     idx: int
- 
- 
+
+
 def embed(text):
     try:
         return rec.embed_query(text)[0]
     except http.RequestException:
         raise HTTPException(503, "Ollama n'est pas lancé. Démarrez-le puis réessayez.")
- 
- 
-def records(recos):
+
+
+def records(recos, ref=None):
     return [dict(idx=int(r.idx), title=r.title, annee=int(r.annee), genres=r.genres,
                  note=round(float(r.note), 1), synopsis=r.synopsis,
-                 similarite=round(float(r.similarite), 4)) for r in recos.itertuples()]
- 
- 
+                 similarite=round(float(r.similarite), 4),
+                 shared=shared_terms(ref, int(r.idx)) if ref is not None else [])
+            for r in recos.itertuples()]
+
+
 @app.get("/api/meta")
 def meta():
     genres = sorted({g.strip() for gs in df["genres"] for g in gs.split(",")})
     return dict(count=len(df), genres=genres, year_min=YMIN, year_max=YMAX, model=rec.MODEL)
- 
- 
+
+
 @app.get("/api/search")
 def search(q: str):
     m = df["title"].str.lower().str.contains(q.lower().strip(), regex=False)
     return [dict(idx=int(i), label=f"{df.title[i]} ({df.annee[i]})") for i in df.index[m][:8]]
- 
- 
+
+
 @app.get("/api/movie/{idx}")
 def movie(idx: int):
     if not 0 <= idx < len(df):
@@ -72,29 +92,32 @@ def movie(idx: int):
     r = df.iloc[idx]
     return dict(idx=idx, title=r.title, annee=int(r.annee), genres=r.genres,
                 note=round(float(r.note), 1), synopsis=r.synopsis)
- 
- 
+
+
 @app.get("/api/map")
 def cmap():
     return dict(xy=COORDS.round(4).tolist(),
                 labels=(df.title + " (" + df.annee.astype(str) + ")").tolist())
- 
- 
+
+
 @app.post("/api/recommend")
 def recommend(r: Req):
     mask = rec.build_mask(df, r.genres, (r.year_min or YMIN, r.year_max or YMAX), r.min_rating)
     out = {}
+    ref_idx = None
     if r.mode == "film":
         if r.idx is None or not 0 <= r.idx < len(df):
             raise HTTPException(400, "Film de référence manquant")
-        recos = rec.recommend_from_movie(r.idx, df, emb, r.n, mask)   # film exclu de ses résultats
+        ref_idx = r.idx
+        recos = rec.recommend_from_movie(r.idx, df, emb, r.n, mask, r.diverse)   # film exclu de ses résultats
     elif r.mode == "description":
         if not r.text.strip():
             raise HTTPException(400, "Saisissez une description")
         ti = rec.title_in_query(r.text, df)
         if ti is not None:              # un film du catalogue est cité : on part de lui
             out["matched"] = f"{df.title[ti]} ({int(df.annee[ti])})"
-            recos = rec.recommend_from_movie(ti, df, emb, r.n, mask)
+            ref_idx = ti
+            recos = rec.recommend_from_movie(ti, df, emb, r.n, mask, r.diverse)
         else:
             try:
                 vec, eng = rec.embed_query(r.text)
@@ -104,7 +127,7 @@ def recommend(r: Req):
             ref = rec.reference_candidate(r.text)
             if ref:                     # « comme X » mais X n'est pas dans le catalogue
                 out["unknown"] = ref
-            recos = rec.rank(vec, df, emb, r.n, mask=mask)
+            recos = rec.rank(vec, df, emb, r.n, mask=mask, diverse=r.diverse)
         if len(recos):
             out["low"] = float(recos["similarite"].iloc[0]) < 0.5
     else:
@@ -112,12 +135,36 @@ def recommend(r: Req):
         p = rec.build_profile(emb, r.liked, r.disliked, tv, r.alpha, r.beta)
         if p is None:
             return {"results": [], "profile_xy": None}
-        recos = rec.rank(p, df, emb, r.n, exclude=r.liked + r.disliked, mask=mask)
+        recos = rec.rank(p, df, emb, r.n, exclude=r.liked + r.disliked, mask=mask, diverse=r.diverse)
         out["profile_xy"] = XY.transform(p.reshape(1, -1))[0].tolist()
-    out["results"] = records(recos)
+    out["results"] = records(recos, ref_idx)
     return out
- 
- 
+
+
+_EVAL = {}
+
+
+@app.get("/api/eval")
+def evaluate():
+    """Qualité mesurée sur tout le catalogue : genres communs (Jaccard) entre un film
+    et ses 5 recommandations, pour les embeddings, le TF-IDF et un tirage au hasard."""
+    if not _EVAL:
+        G = [{g.strip() for g in s.split(",")} for s in df["genres"]]
+        jac = lambda a, b: len(G[a] & G[b]) / len(G[a] | G[b])
+
+        def score(S):
+            S = S.copy()
+            np.fill_diagonal(S, -np.inf)
+            top = np.argsort(-S, axis=1)[:, :5]
+            return float(np.mean([np.mean([jac(i, j) for j in row]) for i, row in enumerate(top)]))
+
+        rng = np.random.default_rng(0)
+        rand = float(np.mean([np.mean([jac(i, j) for j in rng.choice(len(df), 5)]) for i in range(len(df))]))
+        _EVAL.update(embeddings=score(cosine_similarity(emb)), tfidf=score(cosine_similarity(TF_MAT)),
+                     hasard=rand, n=len(df))
+    return _EVAL
+
+
 @app.post("/api/explain")
 def explain(e: Explain):
     row = df.iloc[e.idx]
@@ -125,8 +172,8 @@ def explain(e: Explain):
         return {"text": rec.explain_match(e.query, row.title, row.genres, row.synopsis)}
     except Exception as ex:
         raise HTTPException(503, f"Explication indisponible : {type(ex).__name__} : {ex}")
- 
- 
+
+
 @app.post("/api/compare")
 def compare(r: Req):
     if not r.text.strip():
@@ -137,7 +184,6 @@ def compare(r: Req):
     tf["idx"], tf["similarite"] = top, sims[top]
     emb_res = rec.rank(embed(r.text), df, emb, r.n)
     return dict(tfidf=records(tf), embeddings=records(emb_res))
- 
- 
+
+
 app.mount("/", StaticFiles(directory="static", html=True), name="static")
- 
