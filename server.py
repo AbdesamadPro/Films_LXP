@@ -73,6 +73,21 @@ def records(recos, ref=None):
             for r in recos.itertuples()]
 
 
+@app.on_event("startup")
+def warmup():
+    """Charge les modèles Ollama en mémoire au démarrage : la 1re recherche n'est plus lente."""
+    import threading
+
+    def _w():
+        try:
+            rec.embed_one("warm up")
+            rec.to_english_query("préchauffage du modèle")
+        except Exception:
+            pass
+
+    threading.Thread(target=_w, daemon=True).start()
+
+
 @app.get("/api/meta")
 def meta():
     genres = sorted({g.strip() for gs in df["genres"] for g in gs.split(",")})
@@ -128,8 +143,11 @@ def recommend(r: Req):
             if ref:                     # « comme X » mais X n'est pas dans le catalogue
                 out["unknown"] = ref
             recos = rec.rank(vec, df, emb, r.n, mask=mask, diverse=r.diverse)
-        if len(recos):
-            out["low"] = float(recos["similarite"].iloc[0]) < 0.5
+            if len(recos):              # le meilleur score se détache-t-il du reste du catalogue ?
+                sims = cosine_similarity(vec.reshape(1, -1), emb)[0]
+                z = (float(recos["similarite"].iloc[0]) - sims.mean()) / (sims.std() + 1e-9)
+                out["z"] = round(float(z), 1)
+                out["low"] = bool(z < 2.5)   # seuil prudent : le hasard seul donne déjà ~3 écarts-types sur 800 films
     else:
         tv = embed(r.text) if r.text.strip() else None
         p = rec.build_profile(emb, r.liked, r.disliked, tv, r.alpha, r.beta)

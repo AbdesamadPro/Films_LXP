@@ -10,7 +10,7 @@ MODEL = "all-minilm"
  
 # ---------- Embeddings ----------
 def embed_texts(texts: list[str], model: str = MODEL) -> np.ndarray:
-    r = requests.post(OLLAMA_URL, json={"model": model, "input": texts}, timeout=300)
+    r = requests.post(OLLAMA_URL, json={"model": model, "input": texts, "keep_alive": "30m"}, timeout=300)
     r.raise_for_status()
     return np.array(r.json()["embeddings"], dtype=np.float32)
  
@@ -119,27 +119,32 @@ def explain_match(query: str, title: str, genres: str, synopsis: str, model: str
 from functools import lru_cache
 
 
+_FR = {"le", "la", "les", "un", "une", "des", "du", "de", "qui", "que", "sur", "avec", "pour",
+       "dans", "je", "cherche", "est", "et", "ou", "au", "aux", "mon", "ma", "ce", "cette", "il", "elle"}
+
+
+def _is_french(t: str) -> bool:
+    words = set(re.findall(r"[a-zà-ÿ']+", t.lower()))
+    return bool(words & _FR) or bool(re.search(r"[àâçéèêëîïôùûüœ]", t.lower()))
+
+
 @lru_cache(maxsize=256)
 def to_english_query(text: str, model: str = LLM) -> str:
     """all-minilm comprend surtout l'anglais et les synopsis sont en anglais :
-    on réécrit la demande en courte description anglaise, avec des mots-clés voisins."""
-    prompt = (
-        "You help search a movie catalogue whose synopses are in English. "
-        "Rewrite the request as a short English description (max 35 words) of the kind of film wanted: "
-        "genres, themes, plot elements, tone. If the request refers to a specific film, give its English "
-        "title if you know it and describe its genre and plot; if you do not know that film, do not invent "
-        "plot details. Add closely related keywords (example: magic -> wizards, witches, spells). "
-        "Output only the English text, nothing else.\n\nRequest: " + text
-    )
+    une demande française est réécrite en courte description anglaise (LLM local)."""
+    if not _is_french(text):
+        return text                      # déjà en anglais : pas besoin du LLM, donc plus rapide
+    prompt = ("Rewrite this movie request in English as a one-line synopsis-style description "
+              "(max 30 words) with a few related keywords. If it names a film you do not know, "
+              "do not invent its plot. Output only that line.\n\nRequest: " + text)
     try:
         r = requests.post(GEN_URL, json={"model": model, "prompt": prompt, "stream": False,
-                                         "options": {"temperature": 0.2}}, timeout=120)
+                                         "keep_alive": "30m",
+                                         "options": {"temperature": 0, "num_predict": 70}}, timeout=120)
         r.raise_for_status()
-        out = r.json()["response"].strip().strip('"')
-        return out or text
+        return r.json()["response"].strip().strip('"') or text
     except Exception:
-        return text          # repli : on utilise la requête telle quelle
-
+        return text                      # repli : on utilise la requête telle quelle
 
 def embed_query(text: str):
     """Retourne (vecteur, texte réellement embeddé)."""
