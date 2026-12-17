@@ -5,7 +5,8 @@ import requests
 from sklearn.metrics.pairwise import cosine_similarity
  
 OLLAMA_URL = "http://localhost:11434/api/embed"
-MODEL = "all-minilm"
+MODEL = "bge-m3"          # multilingue (1024 dim.) ; ancien modèle : "all-minilm" (anglais, 384 dim.)
+MULTILINGUAL = MODEL in ("bge-m3",)   # si vrai, plus besoin de traduire les requêtes avec le LLM
  
  
 # ---------- Embeddings ----------
@@ -91,7 +92,7 @@ def recommend_from_profile(df, emb, liked, disliked, text="", alpha=0.5, beta=0.
  
 # ---------- Explication par un LLM local (bonus) ----------
 GEN_URL = "http://localhost:11434/api/generate"
-LLM = "llama3.2"
+LLM = "llama3.2:1b"
  
  
 def explain_match(query: str, title: str, genres: str, synopsis: str, model: str = LLM) -> str:
@@ -132,7 +133,7 @@ def _is_french(t: str) -> bool:
 def to_english_query(text: str, model: str = LLM) -> str:
     """all-minilm comprend surtout l'anglais et les synopsis sont en anglais :
     une demande française est réécrite en courte description anglaise (LLM local)."""
-    if not _is_french(text):
+    if MULTILINGUAL or not _is_french(text):
         return text                      # déjà en anglais : pas besoin du LLM, donc plus rapide
     prompt = ("Rewrite this movie request in English as a one-line synopsis-style description "
               "(max 30 words) with a few related keywords. If it names a film you do not know, "
@@ -176,35 +177,48 @@ def title_in_query(text: str, df):
 
 
 def reference_candidate(text: str):
-    """Titre cité après « comme », « like »… (sert à signaler un film absent du catalogue)."""
-    m = re.search(r"(?:\bcomme\b|\blike\b|similaires?\s+[àa]|ressemblant\s+[àa]|dans le style de|\bgenre\b)\s+(.+)", text, re.I)
+    """Titre cité après « comme », « dans le même style que »… (film peut-être absent du catalogue)."""
+    m = re.search(r"(?:\bcomme\b|\blike\b|similaires?\s+[àa]|ressembl\w+\s+[àa]|semblable\s+[àa]|proche\s+de"
+                  r"|(?:dans\s+)?le\s+m[êe]me\s+(?:style|genre)\s+(?:que|de|d')"
+                  r"|(?:dans\s+)?le\s+style\s+(?:de|d'|que)|du\s+(?:style|genre)\s+(?:de|d'))\s*(.+)", text, re.I)
     if not m:
         return None
     cand = re.split(r"\s+(?:mais|avec|qui|et|but|with)\s+", m.group(1))[0].strip(" .!?\"'«»")
     return cand if 0 < len(cand.split()) <= 6 else None
 
 
+import json
+import os
 
-# ---------- Résultats variés : MMR (Maximal Marginal Relevance) ----------
-def rank_diverse(query_vec, df, emb, n=5, exclude=(), mask=None, lam=0.8, pool=40):
-    """Choisit les films un par un : proches de la requête (lam) mais pas redondants
-    avec ceux déjà choisis (1 - lam). Évite 5 suites ou variantes du même film."""
-    sims = cosine_similarity(query_vec.reshape(1, -1), emb)[0].copy()
-    if mask is not None:
-        sims[~mask] = -np.inf
-    sims[list(exclude)] = -np.inf
-    cand = [int(i) for i in np.argsort(-sims)[:pool] if np.isfinite(sims[i])]
-    chosen = []
-    while cand and len(chosen) < n:
-        if not chosen:
-            best = cand[0]
-        else:
-            sel = emb[chosen]
-            best = max(cand, key=lambda i: lam * sims[i]
-                       - (1 - lam) * cosine_similarity(emb[i].reshape(1, -1), sel).max())
-        chosen.append(best)
-        cand.remove(best)
-    out = df.iloc[chosen].copy()
-    out["idx"] = chosen
-    out["similarite"] = sims[chosen]
-    return out
+_CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "llm_cache.json")
+try:
+    with open(_CACHE_FILE, encoding="utf-8") as _f:
+        _CACHE = json.load(_f)           # descriptions déjà générées : réutilisées d'une session à l'autre
+except Exception:
+    _CACHE = {}
+
+
+def describe_film(title: str, model: str = LLM):
+    """Décrit en une phrase anglaise un film absent du catalogue (LLM local), ou None s'il ne le connaît pas.
+    La description est ensuite comparée aux synopsis : c'est elle qui apporte le sens manquant.
+    Le résultat est mis en cache sur disque : une même demande est ensuite instantanée."""
+    key = title.strip().lower()
+    if key in _CACHE:
+        return _CACHE[key] or None
+    prompt = (f'In one sentence of at most 25 words, describe the plot, genre and tone of the movie "{title}". '
+              'If you do not know this movie, answer exactly: UNKNOWN. Output only that.')
+    try:
+        r = requests.post(GEN_URL, json={"model": model, "prompt": prompt, "stream": False, "keep_alive": "30m",
+                                         "options": {"temperature": 0, "num_predict": 50}}, timeout=120)
+        r.raise_for_status()
+        t = r.json()["response"].strip().strip('"')
+    except Exception:
+        return None                      # Ollama indisponible : on ne met rien en cache
+    result = None if (not t or "UNKNOWN" in t.upper()) else t
+    _CACHE[key] = result or ""
+    try:
+        with open(_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(_CACHE, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+    return result

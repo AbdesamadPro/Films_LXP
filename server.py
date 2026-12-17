@@ -60,7 +60,9 @@ class Explain(BaseModel):
 
 def embed(text):
     try:
-        return rec.embed_query(text)[0]
+        v = rec.embed_query(text)[0]
+        check_dim(v)
+        return v
     except http.RequestException:
         raise HTTPException(503, "Ollama n'est pas lancé. Démarrez-le puis réessayez.")
 
@@ -73,6 +75,12 @@ def records(recos, ref=None):
             for r in recos.itertuples()]
 
 
+def check_dim(v):
+    if v.shape[0] != emb.shape[1]:
+        raise HTTPException(500, f"Les embeddings enregistrés ({emb.shape[1]} dimensions) ne correspondent pas "
+                                 f"au modèle {rec.MODEL} ({v.shape[0]}). Relancez : python prepare_data.py")
+
+
 @app.on_event("startup")
 def warmup():
     """Charge les modèles Ollama en mémoire au démarrage : la 1re recherche n'est plus lente."""
@@ -81,7 +89,7 @@ def warmup():
     def _w():
         try:
             rec.embed_one("warm up")
-            rec.to_english_query("préchauffage du modèle")
+            rec.describe_film("Inception")   # charge aussi le LLM en mémoire
         except Exception:
             pass
 
@@ -135,12 +143,14 @@ def recommend(r: Req):
             recos = rec.recommend_from_movie(ti, df, emb, r.n, mask, r.diverse)
         else:
             try:
-                vec, eng = rec.embed_query(r.text)
+                ref = rec.reference_candidate(r.text)
+                desc = rec.describe_film(ref) if ref else None   # film cité mais absent : le LLM le décrit
+                vec, eng = rec.embed_query(desc or r.text)
             except http.RequestException:
                 raise HTTPException(503, "Ollama n'est pas lancé. Démarrez-le puis réessayez.")
+            check_dim(vec)
             out["interpreted"] = eng
-            ref = rec.reference_candidate(r.text)
-            if ref:                     # « comme X » mais X n'est pas dans le catalogue
+            if ref and (desc or ref[0].isupper()):   # « comme X » mais X n'est pas dans le catalogue
                 out["unknown"] = ref
             recos = rec.rank(vec, df, emb, r.n, mask=mask, diverse=r.diverse)
             if len(recos):              # le meilleur score se détache-t-il du reste du catalogue ?

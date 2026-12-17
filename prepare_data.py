@@ -28,8 +28,9 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     # Adaptez ce mapping si votre CSV a d'autres noms de colonnes
     df = df.rename(columns={"overview": "synopsis", "vote_average": "note"})
     df["genres"] = df["genres"].apply(parse_genres)
+    df["keywords"] = df["keywords"].apply(parse_genres) if "keywords" in df.columns else ""
     df["annee"] = pd.to_datetime(df["release_date"], errors="coerce").dt.year
-    cols = ["title", "synopsis", "genres", "annee", "note"]
+    cols = ["title", "synopsis", "genres", "annee", "note", "keywords"]
     if "vote_count" in df.columns:
         cols.append("vote_count")
     df = df[cols].copy()
@@ -46,9 +47,19 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     return df.head(N_FILMS).reset_index(drop=True)
 
 
+INCLURE_TITRE = False       # le titre pousse vers les suites d'une même saga
+INCLURE_MOTS_CLES = True    # mots-clés TMDB (revenge, assassin, space travel...) : très informatifs
+
+
 def build_text(row) -> str:
     # C'est CE texte qui est transformé en vecteur : à faire varier dans l'analyse
-    return f"{row['title']}. Genres : {row['genres']}. Synopsis : {row['synopsis']}"
+    parts = [str(row["synopsis"])]                  # le synopsis d'abord (le modèle tronque la fin)
+    if INCLURE_MOTS_CLES and str(row.get("keywords", "")).strip():
+        parts.append(f"Keywords: {row['keywords']}.")
+    parts.append(f"Genres: {row['genres']}.")
+    if INCLURE_TITRE:
+        parts.insert(0, f"{row['title']}.")
+    return " ".join(parts)
 
 
 if __name__ == "__main__":

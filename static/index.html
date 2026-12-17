@@ -172,7 +172,7 @@ const hint=t=>h('p',{class:'hint'},t);
 const loader=m=>[h('div',{class:'load'},h('span',{class:'spin'}),m),...[0,1,2].map(()=>h('div',{class:'sk'}))];
 const notes=d=>{const n=[];if(d.matched)n.push('Film reconnu dans le catalogue : '+d.matched+'. Les résultats partent de ce film.');
  if(d.unknown)n.push('« '+d.unknown+' » n’est pas dans le catalogue (800 films populaires sortis jusqu’en 2016). La recherche s’appuie sur une description générée.');
- if(d.interpreted&&!d.matched)n.push('Requête comprise : '+d.interpreted);
+ if(d.interpreted&&!d.matched&&d.interpreted!==cur.text)n.push('Requête comprise : '+d.interpreted);
  if(d.low)n.push('Aucun film ne se détache nettement du reste du catalogue pour cette demande : les résultats sont à prendre avec prudence.');return n};
 async function run(){const my=++tok,out=$('#out'),ref=$('#ref'),g=$('#go');
  const busy=(cur.t==='film'&&cur.idx!=null)||(cur.t==='desc'&&cur.text)||S.liked.length;
@@ -252,3 +252,4 @@ let EV;async function quality(){const o=$('#ev');
  o.replaceChildren(h('h2',{style:'margin-bottom:.5rem'},'Mesure de qualité'),h('p',{class:'mute',style:'max-width:62ch;margin-bottom:1rem'},'Pour chaque film, part moyenne de genres en commun avec ses 5 recommandations (indice de Jaccard), calculée sur les '+EV.n+' films. Les genres faisant partie du texte comparé, cette mesure est indicative.'),row('Embeddings',EV.embeddings),row('Mots-clés (TF-IDF)',EV.tfidf),row('Au hasard',EV.hasard))}
 addEventListener('resize',()=>{place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'))});
 </script></body></html>
+ 
