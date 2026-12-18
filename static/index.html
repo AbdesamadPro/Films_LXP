@@ -124,7 +124,7 @@ input[type=checkbox]{width:auto;padding:0;margin-right:.5rem;accent-color:var(--
 <div class="seg" id="seg"><i></i><button data-m="film" class="on">Un film que j'aime</button><button data-m="desc">Une envie</button></div>
 <div id="p-film" class="panel"><div class="sbox"><input id="q" placeholder="Tapez un titre" autocomplete="off"><div id="ac" class="ac" hidden></div></div><button class="ghost" id="rnd">Surprenez-moi</button></div>
 <div id="p-desc" class="panel" hidden><textarea id="d" rows="3" placeholder="Un film de science-fiction sur l'exploration spatiale, la survie et les découvertes scientifiques"></textarea><div class="row"><button class="btn" id="go">Rechercher</button><span class="chips" id="ex"></span></div></div>
-<div class="opts"><div class="step">Nombre de résultats <button id="m" aria-label="Moins">−</button><b id="n">5</b><button id="p" aria-label="Plus">+</button></div><label class="tg"><input type="checkbox" id="dv">Varier les résultats</label><button class="link" id="ft">Filtres</button></div>
+<div class="opts"><div class="step">Nombre de résultats <button id="m" aria-label="Moins">−</button><b id="n">5</b><button id="p" aria-label="Plus">+</button></div><button class="link" id="ft">Filtres</button></div>
 <div id="filters" class="filters" hidden><div id="gch" class="chips"></div><label>Années <input type="number" id="y1"> à <input type="number" id="y2"></label><label>Note minimale <input type="range" id="rt" min="0" max="9" step=".5" value="0"><b id="rv">0</b></label></div>
 <div id="ref"></div><div id="out"></div>
 </section>
@@ -145,10 +145,10 @@ const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-
 let S={liked:[],disliked:[],watch:[],mv:{},text:'',a:.5,b:.5};
 try{S={...S,...JSON.parse(localStorage.getItem('ccqf')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('ccqf',JSON.stringify(S))}catch{}};
-let META,F={n:5,genres:[],y1:0,y2:9999,rt:0,diverse:false},cur={t:'film'},tok=0,MAP,tt;
+let META,F={n:5,genres:[],y1:0,y2:9999,rt:0},cur={t:'film'},tok=0,MAP,tt;
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2800)};
 const badge=()=>$('#badge').textContent=S.liked.length||'';
-const body=o=>({n:F.n,genres:F.genres,year_min:F.y1,year_max:F.y2,min_rating:F.rt,diverse:F.diverse,...o});
+const body=o=>({n:F.n,genres:F.genres,year_min:F.y1,year_max:F.y2,min_rating:F.rt,...o});
 const pbody=()=>body({mode:'profile',liked:S.liked,disliked:S.disliked,text:S.text,alpha:S.a,beta:S.b});
 const tq=()=>"Un film pour quelqu'un qui aime "+S.liked.slice(0,4).map(i=>S.mv[i]?.title).filter(Boolean).join(', ')+(S.text?' et qui veut : '+S.text:'');
 const has=(k,i)=>S[{like:'liked',dislike:'disliked',watch:'watch'}[k]].includes(i);
@@ -243,7 +243,6 @@ $('#cmp').onclick=async()=>{const t=$('#lt').value.trim(),o=$('#cout');if(!t)ret
  META.genres.forEach(g=>$('#gch').append(h('button',{class:'chip',onclick:e=>{e.target.classList.toggle('on');F.genres=[...document.querySelectorAll('#gch .on')].map(x=>x.textContent);run()}},g)))}catch(e){$('#out').append(h('p',{class:'err'},e.message))}
  place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'));run()})();
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
-$('#dv').onchange=e=>{F.diverse=e.target.checked;run()};
 $('#hgo').onclick=()=>{const t=$('#hq').value.trim();go('discover');if(t){$('#seg [data-m=desc]').click();$('#d').value=t;ask(t)}};
 $('#hq').onkeydown=e=>{if(e.key==='Enter')$('#hgo').click()};
 let EV;async function quality(){const o=$('#ev');
@@ -252,4 +251,3 @@ let EV;async function quality(){const o=$('#ev');
  o.replaceChildren(h('h2',{style:'margin-bottom:.5rem'},'Mesure de qualité'),h('p',{class:'mute',style:'max-width:62ch;margin-bottom:1rem'},'Pour chaque film, part moyenne de genres en commun avec ses 5 recommandations (indice de Jaccard), calculée sur les '+EV.n+' films. Les genres faisant partie du texte comparé, cette mesure est indicative.'),row('Embeddings',EV.embeddings),row('Mots-clés (TF-IDF)',EV.tfidf),row('Au hasard',EV.hasard))}
 addEventListener('resize',()=>{place($('#nav'),'.on',$('#ul'));place($('#seg'),'.on',$('#seg i'))});
 </script></body></html>
- 

@@ -2,7 +2,7 @@ pandas
 numpy
 scikit-learn
 requests
-streamlit
-plotly
 fastapi
 uvicorn
+matplotlib
+jupyter

@@ -40,9 +40,7 @@ def build_mask(df, genres=None, year_range=None, min_rating=None) -> np.ndarray:
  
  
 # ---------- Cœur : classement par similarité cosinus ----------
-def rank(query_vec, df, emb, n=5, exclude=(), mask=None, diverse=False) -> pd.DataFrame:
-    if diverse:
-        return rank_diverse(query_vec, df, emb, n, exclude, mask)
+def rank(query_vec, df, emb, n=5, exclude=(), mask=None) -> pd.DataFrame:
     sims = cosine_similarity(query_vec.reshape(1, -1), emb)[0]
     sims = sims.copy()
     if mask is not None:
@@ -56,8 +54,8 @@ def rank(query_vec, df, emb, n=5, exclude=(), mask=None, diverse=False) -> pd.Da
     return out
  
  
-def recommend_from_movie(idx, df, emb, n=5, mask=None, diverse=False):
-    return rank(emb[idx], df, emb, n, exclude=[idx], mask=mask, diverse=diverse)
+def recommend_from_movie(idx, df, emb, n=5, mask=None):
+    return rank(emb[idx], df, emb, n, exclude=[idx], mask=mask)
  
  
 def search_by_description(text, df, emb, n=5, mask=None):
@@ -198,13 +196,17 @@ except Exception:
     _CACHE = {}
 
 
+_IGNORE = re.compile(r"unknown|(?:i\s+do\s+not|i\s+don['’]t)\s+know|not\s+familiar|no\s+information", re.I)
+
+
 def describe_film(title: str, model: str = LLM):
     """Décrit en une phrase anglaise un film absent du catalogue (LLM local), ou None s'il ne le connaît pas.
     La description est ensuite comparée aux synopsis : c'est elle qui apporte le sens manquant.
     Le résultat est mis en cache sur disque : une même demande est ensuite instantanée."""
     key = title.strip().lower()
     if key in _CACHE:
-        return _CACHE[key] or None
+        d = _CACHE[key]
+        return d if d and not _IGNORE.search(d) else None
     prompt = (f'In one sentence of at most 25 words, describe the plot, genre and tone of the movie "{title}". '
               'If you do not know this movie, answer exactly: UNKNOWN. Output only that.')
     try:
@@ -214,7 +216,7 @@ def describe_film(title: str, model: str = LLM):
         t = r.json()["response"].strip().strip('"')
     except Exception:
         return None                      # Ollama indisponible : on ne met rien en cache
-    result = None if (not t or "UNKNOWN" in t.upper()) else t
+    result = None if (not t or _IGNORE.search(t)) else t
     _CACHE[key] = result or ""
     try:
         with open(_CACHE_FILE, "w", encoding="utf-8") as f:

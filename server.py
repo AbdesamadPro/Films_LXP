@@ -50,7 +50,6 @@ class Req(BaseModel):
     year_min: int | None = None
     year_max: int | None = None
     min_rating: float = 0
-    diverse: bool = False
 
 
 class Explain(BaseModel):
@@ -132,7 +131,7 @@ def recommend(r: Req):
         if r.idx is None or not 0 <= r.idx < len(df):
             raise HTTPException(400, "Film de référence manquant")
         ref_idx = r.idx
-        recos = rec.recommend_from_movie(r.idx, df, emb, r.n, mask, r.diverse)   # film exclu de ses résultats
+        recos = rec.recommend_from_movie(r.idx, df, emb, r.n, mask)   # film exclu de ses résultats
     elif r.mode == "description":
         if not r.text.strip():
             raise HTTPException(400, "Saisissez une description")
@@ -140,7 +139,7 @@ def recommend(r: Req):
         if ti is not None:              # un film du catalogue est cité : on part de lui
             out["matched"] = f"{df.title[ti]} ({int(df.annee[ti])})"
             ref_idx = ti
-            recos = rec.recommend_from_movie(ti, df, emb, r.n, mask, r.diverse)
+            recos = rec.recommend_from_movie(ti, df, emb, r.n, mask)
         else:
             try:
                 ref = rec.reference_candidate(r.text)
@@ -152,7 +151,7 @@ def recommend(r: Req):
             out["interpreted"] = eng
             if ref and (desc or ref[0].isupper()):   # « comme X » mais X n'est pas dans le catalogue
                 out["unknown"] = ref
-            recos = rec.rank(vec, df, emb, r.n, mask=mask, diverse=r.diverse)
+            recos = rec.rank(vec, df, emb, r.n, mask=mask)
             if len(recos):              # le meilleur score se détache-t-il du reste du catalogue ?
                 sims = cosine_similarity(vec.reshape(1, -1), emb)[0]
                 z = (float(recos["similarite"].iloc[0]) - sims.mean()) / (sims.std() + 1e-9)
@@ -163,7 +162,7 @@ def recommend(r: Req):
         p = rec.build_profile(emb, r.liked, r.disliked, tv, r.alpha, r.beta)
         if p is None:
             return {"results": [], "profile_xy": None}
-        recos = rec.rank(p, df, emb, r.n, exclude=r.liked + r.disliked, mask=mask, diverse=r.diverse)
+        recos = rec.rank(p, df, emb, r.n, exclude=r.liked + r.disliked, mask=mask)
         out["profile_xy"] = XY.transform(p.reshape(1, -1))[0].tolist()
     out["results"] = records(recos, ref_idx)
     return out
